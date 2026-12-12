@@ -161,9 +161,9 @@ label.f textarea{min-height:110px;resize:vertical}
   <form class="sheet" id="loginForm" style="background:none">
     <div class="body">
       <h2 style="font-size:26px;margin:0 0 4px">Arvestykker</h2>
-      <p style="color:var(--muted);margin:0 0 18px">Log ind for at se og registrere arvestykker.</p>
-      <label class="f">E-mail<input id="inMail" type="email" autocomplete="username" required></label>
-      <label class="f">Adgangskode<input id="inPw" type="password" autocomplete="current-password" required></label>
+      <p style="color:var(--muted);margin:0 0 18px">Skriv dit navn og koden for at komme ind.</p>
+      <label class="f">Navn<input id="inName" type="text" autocomplete="off" maxlength="40" required></label>
+      <label class="f">Kode<input id="inPw" type="password" autocomplete="current-password" required></label>
       <button type="submit" class="primary" id="loginGo" style="width:100%">Log ind</button>
       <div id="loginMsg" style="font-size:14px;color:var(--muted);min-height:22px;margin-top:10px"></div>
     </div>

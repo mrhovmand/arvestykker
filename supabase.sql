@@ -34,7 +34,7 @@ create policy arvestykker_billeder on storage.objects for all to authenticated
   using (bucket_id = 'arvestykker' and public.har_arvestykke_adgang())
   with check (bucket_id = 'arvestykker' and public.har_arvestykke_adgang());
 
--- Når brugerne er oprettet under Authentication → Users, giv dem adgang (ret e-mailadresserne):
+-- Fælles login: opret brugeren arvestykker@sp2-daasekontrol.dk under Authentication → Users (adgangskode = koden), og giv den adgang:
 -- insert into public.arvestykker_adgang (user_id)
---   select id from auth.users where email in ('lise@eksempel.dk', 'morten@eksempel.dk')
+--   select id from auth.users where email in ('arvestykker@sp2-daasekontrol.dk')
 --   on conflict do nothing;

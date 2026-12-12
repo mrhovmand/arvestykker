@@ -6,6 +6,7 @@
 const CFG = {
   url: "https://zaktjknwboubewatrhlj.supabase.co",
   key: "sb_publishable_0cosreRI4xExKF1ZPzbhMg_tSB4Uozw",
+  email: "arvestykker@sp2-daasekontrol.dk",   // fælles login – koden er adgangskoden, navnet gemmes kun på enheden
   table: "arvestykker",
   bucket: "arvestykker"
 };
@@ -112,20 +113,20 @@ async function removeItem(it){
 /* ---------- login ---------- */
 function showLogin(){
   $("#loginOverlay").hidden = false; $("#fab").hidden = true;
-  $("#inMail").value = ls.get("mail") || ""; $("#loginMsg").textContent = "";
+  $("#inName").value = ls.get("name") || ""; $("#loginMsg").textContent = "";
 }
 async function doLogin(ev){
   ev.preventDefault();
-  const mail = $("#inMail").value.trim(), pw = $("#inPw").value;
-  if (!mail || !pw) return;
+  const name = $("#inName").value.trim(), pw = $("#inPw").value;
+  if (!name || !pw) return;
   $("#loginGo").disabled = true; $("#loginMsg").textContent = "Logger ind…";
   try {
-    SESSION = await authCall("password", { email: mail, password: pw });
-    ls.set("session", SESSION); ls.set("mail", mail);
+    SESSION = await authCall("password", { email: CFG.email, password: pw });
+    ls.set("session", SESSION); ls.set("name", name);
     $("#inPw").value = ""; $("#loginOverlay").hidden = true;
     await refresh(true);
   } catch (e) {
-    $("#loginMsg").textContent = e.status === 400 || e.status === 401 ? "Forkert e-mail eller adgangskode." : "Kunne ikke logge ind. Tjek forbindelsen og prøv igen.";
+    $("#loginMsg").textContent = e.status === 400 || e.status === 401 ? "Koden er ikke rigtig." : "Kunne ikke logge ind. Tjek forbindelsen og prøv igen.";
   } finally { $("#loginGo").disabled = false; }
 }
 function logout(){
@@ -172,7 +173,7 @@ function renderList(){
   else if (!items.length){ e.hidden = false; e.textContent = "Ingen emner matcher søgningen."; }
   else e.hidden = true;
   $("#count").textContent = state.ready && state.items.length ? state.items.length + " emner" : "";
-  $("#acct").hidden = !SESSION; $("#acctMail").textContent = SESSION ? "Logget ind som " + (SESSION.email || "") : "";
+  $("#acct").hidden = !SESSION; $("#acctMail").textContent = SESSION ? "Logget ind som " + (ls.get("name") || "") : "";
 }
 function nextNr(){ return state.items.reduce((m, it) => Math.max(m, it.nr), 0) + 1; }
 
