@@ -303,91 +303,89 @@ function pickInfo(){
   $("#pickCount").textContent = n + " valgt · " + pages + (pages === 1 ? " side" : " sider");
   $("#pdfGo").disabled = !n || pdfBusy;
 }
-const MM = 0.3528;
-function gridLayout(imgs, bw, bh, gap){
-  let best = null;
-  for (let cols = 1; cols <= imgs.length; cols++){
-    const rows = Math.ceil(imgs.length / cols);
-    const cw = (bw - gap * (cols - 1)) / cols, ch = (bh - gap * (rows - 1)) / rows;
-    if (cw <= 2 || ch <= 2) continue;
-    let area = 0;
-    const fit = imgs.map(im => { const a = im.naturalWidth / im.naturalHeight; let w = cw, h = cw / a; if (h > ch){ h = ch; w = ch * a; } area += w * h; return { w, h }; });
-    if (!best || area > best.area) best = { area, cols, rows, cw, ch, fit };
-  }
-  return best;
+const MM = 0.3528, ACC = [138, 75, 42];
+function cover(img, wmm, hmm){           // beskær til feltets form
+  const pw = Math.round(wmm * 7), ph = Math.round(hmm * 7), c = document.createElement("canvas"); c.width = pw; c.height = ph;
+  const s = Math.max(pw / img.naturalWidth, ph / img.naturalHeight), dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, pw, ph); g.drawImage(img, (pw - dw) / 2, (ph - dh) / 2, dw, dh);
+  return c.toDataURL("image/jpeg", 0.85);
 }
-function raster(img, wmm){
-  const s = Math.min(1, Math.round(wmm * 7) / img.naturalWidth);
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
-  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.82);
+function contain(doc, img, x, y, w, h, alignX){
+  const a = img.naturalWidth / img.naturalHeight; let fw = w, fh = w / a; if (fh > h){ fh = h; fw = h * a; }
+  const ix = alignX === "left" ? x : x + (w - fw) / 2;
+  doc.addImage(cover(img, fw, fh), "JPEG", ix, y, fw, fh); return { x: ix, y, w: fw, h: fh };
 }
-function textBlock(doc, parts, x, y, w, maxY, size){
-  const lh = size * MM * 1.3;
-  for (const [label, value] of parts){
-    if (!value) continue;
-    if (y + (size - 2.5) * MM + lh > maxY) break;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(size - 2.5); doc.setTextColor(125);
-    y += (size - 2.5) * MM; doc.text(label.toUpperCase(), x, y); y += 1.2;
-    doc.setFont("helvetica", "normal"); doc.setFontSize(size); doc.setTextColor(30);
-    const lines = doc.splitTextToSize(value, w);
-    for (let i = 0; i < lines.length; i++){
-      if (y + lh > maxY) break;
-      y += lh;
-      const cut = i < lines.length - 1 && y + lh > maxY;
-      doc.text(cut ? lines[i].replace(/.{0,3}$/, "") + "…" : lines[i], x, y);
-    }
-    y += 3.5;
+function para(doc, text, x, y, w, maxY, size, color, font){
+  if (!text) return y;
+  doc.setFont(font || "helvetica", "normal"); doc.setFontSize(size); doc.setTextColor(...(color || [40, 40, 40]));
+  const lh = size * MM * 1.35, lines = doc.splitTextToSize(text, w);
+  for (let i = 0; i < lines.length; i++){
+    if (y + lh > maxY) break; y += lh;
+    doc.text(i < lines.length - 1 && y + lh > maxY ? lines[i].replace(/.{0,3}$/, "") + "…" : lines[i], x, y);
+  }
+  return y;
+}
+function label(doc, t, x, y, color){ doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(...(color || [130, 120, 110])); doc.text(t.toUpperCase(), x, y, { charSpace: 0.35 }); }
+function title(doc, t, x, y, w, size, lines){
+  doc.setFont("times", "bold"); doc.setFontSize(size); doc.setTextColor(35, 30, 25);
+  for (const l of doc.splitTextToSize(t || "(uden navn)", w).slice(0, lines || 2)){ y += size * MM * 1.1; doc.text(l, x, y); }
+  return y;
+}
+
+/* A – Katalogkort: ramme om hvert emne, stort billede, små billeder, tekst */
+function fit(doc, img, x, y, w, h){        // fyld feltet; ville der blive skåret for meget af, vises hele billedet i stedet
+  const a = img.naturalWidth / img.naturalHeight, b = w / h, lost = 1 - Math.min(a / b, b / a);
+  let fw = w, fh = h;
+  if (lost > 0.28){ fh = w / a; if (fh > h){ fh = h; fw = h * a; } }
+  doc.addImage(cover(img, fw, fh), "JPEG", x, y, fw, fh); return { w: fw, h: fh };
+}
+function layoutA(doc, it, imgs, x, y, w, h, n){
+  const p = n === 1 ? 7 : 5, g = 2;
+  doc.setDrawColor(205, 195, 180); doc.setLineWidth(0.3); doc.roundedRect(x, y + 2, w, h - 4, 2.5, 2.5);
+  const ix = x + p, iy = y + 2 + p, ih = h - 4 - 2 * p, innerW = w - 2 * p, bottom = iy + ih;
+  const extra = imgs.slice(1, 4);
+  let tx = ix, ty = iy, tw = innerW;
+  if (imgs.length && n === 1){             // 1 pr. side: billeder øverst, tekst under
+    const bh = ih * 0.56, sw = extra.length ? innerW * 0.27 : 0;
+    const m = fit(doc, imgs[0], ix, iy, innerW - (sw ? sw + g : 0), bh), sh = Math.min((bh - g * 2) / 3, sw * 0.9);
+    extra.forEach((im, i) => doc.addImage(cover(im, sw, sh), "JPEG", ix + m.w + g, iy + i * (sh + g), sw, sh));
+    ty = iy + Math.max(m.h, extra.length * (sh + g) - g) + 8;
+  } else if (imgs.length){                 // 2 og 3 pr. side: billeder til venstre, tekst til højre
+    const iw = innerW * 0.43, th = extra.length ? Math.min(24, ih * 0.24) : 0, sw = (iw - 2 * g) / 3;
+    const m = fit(doc, imgs[0], ix, iy, iw, ih - (th ? th + g : 0));
+    extra.forEach((im, i) => doc.addImage(cover(im, sw, th), "JPEG", ix + i * (sw + g), iy + m.h + g, sw, th));
+    tx = ix + iw + 7; tw = innerW - iw - 7;
+  }
+  label(doc, "Nr. " + it.nr, tx, ty + 3, ACC);
+  let cy = title(doc, it.name, tx, ty + 4, tw, n === 1 ? 24 : n === 2 ? 18 : 15);
+  doc.setDrawColor(...ACC); doc.setLineWidth(0.5); doc.line(tx, cy + 3, tx + 16, cy + 3); cy += 6;
+  const bs = n === 1 ? 11.5 : n === 2 ? 10 : 9, fromH = it.from ? 12 : 0;
+  cy = para(doc, it.desc, tx, cy, tw, bottom - fromH, bs);
+  if (it.from){
+    const fy = n === 1 ? Math.min(cy + 9, bottom - 5) : bottom - 5;
+    label(doc, "Stammer fra", tx, fy); para(doc, it.from, tx, fy + 0.4, tw, bottom + 2, bs);
   }
 }
-async function drawItem(doc, it, x, y, w, h, n){
-  const pad = n === 1 ? 2 : 5, bottom = y + h - pad;
-  const hs = n === 1 ? 18 : n === 2 ? 14 : 12, bs = n === 1 ? 11 : n === 2 ? 10 : 9;
-  let cy = y + pad;
-  doc.setFont("helvetica", "bold"); doc.setFontSize(hs); doc.setTextColor(30);
-  for (const l of doc.splitTextToSize("Nr. " + it.nr + (it.name ? "   " + it.name : ""), w).slice(0, 2)){ cy += hs * MM * 1.15; doc.text(l, x, cy); }
-  cy += n === 1 ? 5 : 3.5;
-  const imgs = [];
-  for (const p of it.photos.slice(0, n === 1 ? 6 : n === 2 ? 4 : 3)){
-    try { const im = await loadImg(await photoUrl(p.ref + ".jpg")); if (im.naturalWidth && im.naturalHeight) imgs.push(im); } catch (e) {}
-  }
-  let tx = x, tw = w;
-  if (imgs.length){
-    const bw = n === 1 ? w : w * 0.46, bh = n === 1 ? Math.min(h * 0.6, bottom - cy - 30) : bottom - cy;
-    const L = gridLayout(imgs, bw, bh, 2.5);
-    if (L){
-      let used = 0;
-      imgs.forEach((im, i) => {
-        const r = Math.floor(i / L.cols), c = i % L.cols, f = L.fit[i];
-        const ix = x + c * (L.cw + 2.5) + (n === 1 ? (L.cw - f.w) / 2 : 0), iy = cy + r * (L.ch + 2.5);
-        try { doc.addImage(raster(im, f.w), "JPEG", ix, iy, f.w, f.h); } catch (e) {}
-        used = Math.max(used, r * (L.ch + 2.5) + f.h);
-      });
-      if (n === 1) cy += used + 6; else { tx = x + bw + 6; tw = w - bw - 6; }
-    }
-  }
-  textBlock(doc, [["Beskrivelse", it.desc], ["Stammer fra", it.from]], tx, cy, tw, bottom, bs);
+function pageFrame(doc, title, pageNo, pages){
+  const W = 210, H = 297, M = 15;
+  doc.setFont("times", "bold"); doc.setFontSize(13); doc.setTextColor(35, 30, 25); doc.text(title, M, M + 3);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(120);
+  doc.text(new Date().toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }), W - M, M + 3, { align: "right" });
+  doc.setDrawColor(...ACC); doc.setLineWidth(0.4); doc.line(M, M + 6, W - M, M + 6);
+  doc.text("Side " + pageNo + " af " + pages, W / 2, H - M + 3, { align: "center" });
 }
 async function makePdf(items, n, title, onStep){
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
-  const W = 210, H = 297, M = 15, top = M + 9, bottom = H - M - 7, slot = (bottom - top) / n;
-  const pages = Math.ceil(items.length / n);
-  const date = new Date().toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" });
+  const M = 15, top = M + 9, bottom = 297 - M - 7, slot = (bottom - top) / n, pages = Math.ceil(items.length / n);
   for (let i = 0; i < items.length; i++){
     onStep(i + 1, items.length);
     const k = i % n;
-    if (k === 0){
-      if (i) doc.addPage();
-      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(90);
-      doc.text(title, M, M + 3);
-      doc.setFont("helvetica", "normal"); doc.text(date, W - M, M + 3, { align: "right" });
-      doc.setDrawColor(190); doc.setLineWidth(0.2); doc.line(M, M + 6, W - M, M + 6);
-      doc.setFontSize(9); doc.text("Side " + (i / n + 1) + " af " + pages, W / 2, H - M + 2, { align: "center" });
+    if (k === 0){ if (i) doc.addPage(); pageFrame(doc, title, i / n + 1, pages); }
+    const imgs = [];
+    for (const p of items[i].photos.slice(0, 4)){
+      try { const im = await loadImg(await photoUrl(p.ref + ".jpg")); if (im.naturalWidth && im.naturalHeight) imgs.push(im); } catch (e) {}
     }
-    const y = top + k * slot;
-    if (k > 0){ doc.setDrawColor(210); doc.setLineWidth(0.2); doc.line(M, y, W - M, y); }
-    await drawItem(doc, items[i], M, y, W - 2 * M, slot, n);
+    try { layoutA(doc, items[i], imgs, M, top + k * slot, 210 - 2 * M, slot, n); } catch (e) {}
     await sleep(0);
   }
   return doc.output("blob");
